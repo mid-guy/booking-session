@@ -1,0 +1,15 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: booking-redis
+    ports:
+      - "6379:6379"
+    # Bật keyspace notifications cho sự kiện key hết hạn (Ex = Expired events).
+    # Đây là mảnh ghép cốt lõi: khi hold key tự expire sau 30p, Redis bắn event
+    # __keyevent@0__:expired để server nghe và push xuống client.
+    command: ["redis-server", "--notify-keyspace-events", "Ex"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10

@@ -1,0 +1,14 @@
+{
+  "name": "booking-session-be",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Booking session backend — atomic hold + 30m TTL + push-based expiry via SSE",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "ioredis": "^5.4.1"
+  }
+}

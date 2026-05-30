@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Booking Session — 30p tự bắn event</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; }
+    h1 { font-size: 20px; }
+    button { padding: 8px 14px; font-size: 14px; cursor: pointer; margin-right: 8px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 16px; }
+    .countdown { font-size: 40px; font-variant-numeric: tabular-nums; margin: 8px 0; }
+    .alive { color: #137333; }
+    .cooked { color: #c5221f; }
+    .muted { color: #777; font-size: 13px; }
+    #log { background: #111; color: #9fe; font: 12px/1.5 monospace; padding: 12px;
+           border-radius: 8px; height: 180px; overflow:auto; white-space: pre-wrap; margin-top:16px; }
+    code { background:#f3f3f3; padding:2px 5px; border-radius:4px; }
+  </style>
+</head>
+<body>
+  <h1>Booking Session — token sống 30p, hết hạn thì server tự bắn event về</h1>
+  <p class="muted">BE mặc định <code>http://localhost:3000</code>. Đổi ở ô dưới nếu cần.</p>
+  <input id="api" value="http://localhost:3000" style="width:100%;padding:6px;box-sizing:border-box" />
+
+  <div class="card">
+    <div>Token: <code id="token">(chưa có)</code></div>
+    <div class="countdown" id="count">--:--</div>
+    <div id="status" class="muted">Chưa tạo session.</div>
+    <div style="margin-top:12px">
+      <button id="btnStart">Tạo session</button>
+      <button id="btnRenew" disabled>Re-set (gia hạn 30p)</button>
+    </div>
+  </div>
+
+  <div id="log"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $("log").textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; $("log").scrollTop = 1e9; };
+const api = () => $("api").value.replace(/\/$/, "");
+
+let token = null, es = null, deadline = 0, timer = null;
+
+function render() {
+  if (!token) return;
+  const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+  const mm = String(Math.floor(left / 60)).padStart(2, "0");
+  const ss = String(left % 60).padStart(2, "0");
+  $("count").textContent = `${mm}:${ss}`;
+}
+
+function setAlive(ttl) {
+  deadline = Date.now() + ttl * 1000;
+  $("count").className = "countdown alive";
+  $("status").textContent = "Đang sống — server sẽ bắn event 'expired' khi hết hạn.";
+  $("btnRenew").disabled = false;
+}
+
+function setCooked() {
+  $("count").textContent = "00:00";
+  $("count").className = "countdown cooked";
+  $("status").textContent = "🔥 Đã cook (token hết hạn). Server đã push event về.";
+  $("btnRenew").disabled = true;
+}
+
+$("btnStart").onclick = async () => {
+  const r = await fetch(api() + "/session", { method: "POST" });
+  const j = await r.json();
+  token = j.token;
+  $("token").textContent = token;
+  setAlive(j.ttl);
+  log(`Tạo session, ttl=${j.ttl}s`);
+
+  if (es) es.close();
+  es = new EventSource(api() + "/session/events?token=" + encodeURIComponent(token));
+  es.addEventListener("connected", () => log("SSE connected"));
+  es.addEventListener("expired", (e) => { log("⬅ PUSH expired: " + e.data); setCooked(); });
+  es.addEventListener("renewed", (e) => { log("⬅ PUSH renewed: " + e.data); });
+  es.onerror = () => log("SSE error (sẽ tự reconnect)");
+};
+
+$("btnRenew").onclick = async () => {
+  const r = await fetch(api() + "/session/renew?token=" + encodeURIComponent(token), { method: "POST" });
+  const j = await r.json();
+  if (r.ok) { setAlive(j.ttl); log(`Re-set OK, ttl=${j.ttl}s`); }
+  else { log("Re-set FAIL: " + JSON.stringify(j)); setCooked(); }
+};
+
+timer = setInterval(render, 250);
+</script>
+</body>
+</html>
